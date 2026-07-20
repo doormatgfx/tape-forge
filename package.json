@@ -1,0 +1,14 @@
+{
+  "name": "tape-forge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Historically grounded iPhone-to-DVCAM/HDV conversion studio",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

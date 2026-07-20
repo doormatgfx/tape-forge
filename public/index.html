@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>Tape Forge — DVCAM & HDV conversion studio</title>
+    <meta name="description" content="Convert clean iPhone video through historically grounded Sony DVCAM and HDV pipelines.">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="noise-layer" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Tape Forge home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 42 42"><rect x="5" y="8" width="32" height="26" rx="4"/><circle cx="15" cy="21" r="5"/><circle cx="27" cy="21" r="5"/><path d="M15 26h12M12 12h18"/></svg>
+        </span>
+        <span><b>TAPE</b> FORGE</span>
+      </a>
+      <div class="engine-status" id="engineStatus"><i></i><span>Checking engine</span></div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow">DVCAM / MINIDV / HDV EMULATION STUDIO</div>
+        <h1>Digital in.<br><em>Tape-era out.</em></h1>
+        <p>Treat modern iPhone footage as if it passed through a Sony 3CCD camcorder and onto tape—with the real raster, field cadence, chroma sampling and period codec.</p>
+        <div class="truth-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v5m0 3h.01"/></svg>
+          <span>The converter recreates the recording chain. Lens depth, motion blur and blown highlights must begin in-camera.</span>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="Conversion workspace">
+        <div class="source-column">
+          <div class="section-label"><span>01</span> SOURCE</div>
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose an iPhone video">
+            <input id="fileInput" type="file" accept="video/*,.mov,.mp4,.m4v" hidden>
+            <div class="drop-empty" id="dropEmpty">
+              <div class="tape-icon">
+                <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="7" y="12" width="50" height="40" rx="5"/><circle cx="23" cy="31" r="9"/><circle cx="41" cy="31" r="9"/><path d="M20 44h24l4 8H16l4-8ZM23 31h18"/></svg>
+              </div>
+              <h2>Drop your master here</h2>
+              <p>iPhone MOV, MP4 or any FFmpeg-readable video</p>
+              <button class="button ghost" type="button" id="browseButton">Choose video</button>
+              <small>Your media stays on this computer</small>
+            </div>
+            <div class="uploading hidden" id="uploading">
+              <div class="reel-spinner"><i></i><i></i></div>
+              <h2>Loading source…</h2>
+              <p id="uploadName">video.mov</p>
+              <div class="meter"><span id="uploadBar"></span></div>
+              <small id="uploadPercent">0%</small>
+            </div>
+            <div class="source-loaded hidden" id="sourceLoaded">
+              <div class="preview-shell">
+                <video id="sourceVideo" controls playsinline preload="metadata"></video>
+                <div class="preview-badge">SOURCE</div>
+              </div>
+              <div class="source-meta">
+                <div>
+                  <h2 id="sourceName">iphone-master.mov</h2>
+                  <p id="sourceSpec">3840 × 2160 · 59.94 fps · HEVC</p>
+                </div>
+                <button class="icon-button" id="replaceButton" type="button" title="Replace video" aria-label="Replace video">
+                  <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.68M20 4v4.68h-4.68"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="source-check hidden" id="sourceCheck">
+            <div class="check-heading">
+              <div><span class="section-kicker">SOURCE CHECK</span><h3>How well will it convert?</h3></div>
+              <span class="score" id="sourceScore">—</span>
+            </div>
+            <div class="checks" id="checks"></div>
+          </div>
+        </div>
+
+        <div class="settings-column">
+          <div class="section-label"><span>02</span> RECORDING CHAIN</div>
+          <div class="panel camera-panel">
+            <label class="field-title" for="presetSelect">Camera profile</label>
+            <div class="select-wrap">
+              <select id="presetSelect" aria-describedby="presetDescription"></select>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>
+            </div>
+            <div class="preset-card">
+              <div class="preset-head"><span class="camera-badge" id="presetBadge">DVCAM · NTSC</span><span class="era">2003</span></div>
+              <p id="presetDescription"></p>
+              <div class="format-grid" id="presetFacts"></div>
+            </div>
+          </div>
+
+          <div class="panel controls-panel">
+            <div class="control-row">
+              <div><span class="field-title">Frame</span><small>How 16:9 footage enters the raster</small></div>
+              <div class="segment" id="aspectSegment">
+                <button type="button" data-value="4:3" class="active">4:3</button>
+                <button type="button" data-value="16:9">16:9</button>
+              </div>
+            </div>
+            <div class="control-row">
+              <div><span class="field-title">Reframe</span><small>Crop is most camera-authentic</small></div>
+              <div class="segment" id="fitSegment">
+                <button type="button" data-value="crop" class="active">Crop</button>
+                <button type="button" data-value="letterbox">Fit</button>
+              </div>
+            </div>
+            <div class="slider-control">
+              <div class="slider-label"><div><span class="field-title">Camera character</span><small>CCD color, edge detail & highlight clipping</small></div><output id="characterOut">70</output></div>
+              <input type="range" id="character" min="0" max="100" value="70">
+              <div class="range-ends"><span>Clean transfer</span><span>Full profile</span></div>
+            </div>
+            <div class="slider-control">
+              <div class="slider-label"><div><span class="field-title">Sensor texture</span><small>Fine electronic luma/chroma noise</small></div><output id="grainOut">35</output></div>
+              <input type="range" id="grain" min="0" max="100" value="35">
+              <div class="range-ends"><span>Fine</span><span>High gain</span></div>
+            </div>
+            <label class="switch-row">
+              <span><b>Match camcorder wide end</b><small id="lensMatchDetail">26 mm iPhone → 43.2 mm equivalent field of view</small></span>
+              <input type="checkbox" id="lensMatch" checked>
+              <i aria-hidden="true"></i>
+            </label>
+            <label class="switch-row">
+              <span><b>Camera audio path</b><small>48 kHz filtering and light limiter compression</small></span>
+              <input type="checkbox" id="cameraAudio" checked>
+              <i aria-hidden="true"></i>
+            </label>
+          </div>
+
+          <div class="panel delivery-panel">
+            <span class="field-title">Delivery</span>
+            <label class="delivery-option selected">
+              <input type="radio" name="delivery" value="share" checked>
+              <span class="radio-dot"></span>
+              <span><b>Playback copy</b><small>Authentic codec round-trip, then deinterlaced MP4</small></span>
+              <strong>.MP4</strong>
+            </label>
+            <label class="delivery-option">
+              <input type="radio" name="delivery" value="dvd">
+              <span class="radio-dot"></span>
+              <span><b>DVD-release rip</b><small>DVD MPEG-2 generation → period-typical 30p/25p MP4</small></span>
+              <strong>.MP4</strong>
+            </label>
+            <label class="delivery-option">
+              <input type="radio" name="delivery" value="master">
+              <span class="radio-dot"></span>
+              <span><b>Tape-native master</b><small>Interlaced DV MOV or HDV M2T for archival/editing</small></span>
+              <strong id="masterExtension">.MOV</strong>
+            </label>
+          </div>
+
+          <div class="actions">
+            <button class="button secondary" type="button" id="sampleButton" disabled>
+              <svg viewBox="0 0 24 24"><path d="m9 7 8 5-8 5V7Z"/></svg>
+              Test 5 seconds
+            </button>
+            <button class="button primary" type="button" id="convertButton" disabled>
+              <span>Begin conversion</span>
+              <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="job-card hidden" id="jobCard" aria-live="polite">
+        <div class="job-top">
+          <div class="job-reels"><i></i><i></i><span></span></div>
+          <div><span class="section-kicker">RECORDING</span><h2 id="jobPhase">Preparing the deck</h2><p id="jobDetail">The real-time field and codec pipeline is running locally.</p></div>
+          <strong id="jobPercent">0%</strong>
+        </div>
+        <div class="job-progress"><span id="jobBar"></span><i id="jobHead"></i></div>
+        <div class="job-footer"><span id="jobHint">Keep this page open. The source never leaves your computer.</span><button type="button" id="cancelButton">Cancel</button></div>
+      </section>
+
+      <section class="output-card hidden" id="outputCard">
+        <div class="output-art">
+          <svg viewBox="0 0 80 80"><rect x="9" y="17" width="62" height="46" rx="6"/><circle cx="28" cy="39" r="11"/><circle cx="52" cy="39" r="11"/><path d="M28 50h24M20 23h40"/></svg>
+          <i></i>
+        </div>
+        <div class="output-copy"><span class="section-kicker">TRANSFER COMPLETE</span><h2 id="outputName">converted-video.mp4</h2><p id="outputMeta">Playback copy · ready to review</p></div>
+        <a class="button primary" id="downloadButton" href="#"><span>Save video</span><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 20h14"/></svg></a>
+      </section>
+
+      <section class="comparison-card hidden" id="comparisonCard">
+        <div class="comparison-head">
+          <div><span class="section-kicker">A/B REVIEW</span><h2>Original meets recording chain.</h2></div>
+          <p>Drag across the image to compare framing, color, texture and codec response.</p>
+        </div>
+        <div class="compare-stage" id="compareStage">
+          <video id="compareSource" muted playsinline preload="metadata"></video>
+          <div class="compare-after" id="compareAfter">
+            <video id="compareOutput" playsinline preload="metadata"></video>
+          </div>
+          <span class="compare-label before">IPHONE SOURCE</span>
+          <span class="compare-label after">CONVERTED</span>
+          <input class="compare-wipe" id="compareWipe" type="range" min="0" max="100" value="50" aria-label="Before and after comparison position">
+          <i class="wipe-line" id="wipeLine"><svg viewBox="0 0 24 24"><path d="m9 8-4 4 4 4m6-8 4 4-4 4"/></svg></i>
+        </div>
+        <div class="compare-controls">
+          <button type="button" id="comparePlay" aria-label="Play comparison">
+            <svg class="play-icon" viewBox="0 0 24 24"><path d="m9 7 8 5-8 5V7Z"/></svg>
+            <svg class="pause-icon hidden" viewBox="0 0 24 24"><path d="M9 7v10m6-10v10"/></svg>
+          </button>
+          <input type="range" id="compareSeek" min="0" max="1000" value="0" aria-label="Comparison playhead">
+          <span id="compareTime">0:00 / 0:00</span>
+          <span class="audio-note">Converted audio</span>
+        </div>
+      </section>
+
+      <section class="shooting-guide">
+        <div class="guide-intro">
+          <div class="section-label"><span>03</span> BEFORE YOU SHOOT</div>
+          <h2>Give the converter the right negative.</h2>
+          <p>No post effect can invent field motion or remove computational depth of field. These settings preserve what the old recording chain needs.</p>
+        </div>
+        <div class="guide-grid">
+          <article><span>01</span><div><h3>59.94/60 fps <em>or</em> 50 fps</h3><p>Match the target region. Each source frame becomes a unique temporal field.</p></div></article>
+          <article><span>02</span><div><h3>1/60 <em>or</em> 1/50 shutter</h3><p>Use the field-rate shutter for the familiar camcorder motion smear.</p></div></article>
+          <article><span>03</span><div><h3>SDR / Rec.709</h3><p>Turn off HDR and Dolby Vision. Lock white balance instead of letting it drift.</p></div></article>
+          <article><span>04</span><div><h3>Main 1× camera</h3><p>Avoid Cinematic and Action modes. Keep focus and exposure manual where possible.</p></div></article>
+          <article><span>05</span><div><h3>4K, high bitrate</h3><p>ProRes is ideal but not mandatory. Give the downsample and codec clean detail.</p></div></article>
+          <article><span>06</span><div><h3>Light like video</h3><p>Use deeper focus, direct light and intentional highlights; avoid portrait blur.</p></div></article>
+        </div>
+      </section>
+    </main>
+
+    <footer><span>TAPE FORGE / LOCAL VIDEO LAB</span><span>FFmpeg-powered · no cloud upload</span></footer>
+    <div class="toast hidden" id="toast" role="alert"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
