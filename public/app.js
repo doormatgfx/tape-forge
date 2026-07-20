@@ -35,6 +35,7 @@ const els = {
   checks: $("#checks"),
   presetSelect: $("#presetSelect"),
   presetBadge: $("#presetBadge"),
+  presetYear: $("#presetYear"),
   presetDescription: $("#presetDescription"),
   presetFacts: $("#presetFacts"),
   masterExtension: $("#masterExtension"),
@@ -42,9 +43,18 @@ const els = {
   characterOut: $("#characterOut"),
   grain: $("#grain"),
   grainOut: $("#grainOut"),
+  gainDb: $("#gainDb"),
+  sourceFocal: $("#sourceFocal"),
+  cameraZoom: $("#cameraZoom"),
+  cameraZoomOut: $("#cameraZoomOut"),
   lensMatch: $("#lensMatch"),
   lensMatchDetail: $("#lensMatchDetail"),
-  cameraAudio: $("#cameraAudio"),
+  wideAdapterRow: $("#wideAdapterRow"),
+  wideAdapterName: $("#wideAdapterName"),
+  wideAdapter: $("#wideAdapter"),
+  audioPath: $("#audioPath"),
+  dvdQualityRow: $("#dvdQualityRow"),
+  dvdQuality: $("#dvdQuality"),
   sampleButton: $("#sampleButton"),
   convertButton: $("#convertButton"),
   jobCard: $("#jobCard"),
@@ -112,17 +122,36 @@ function setSegment(id, value) {
   $$(`#${id} button`).forEach((button) => button.classList.toggle("active", button.dataset.value === value));
 }
 
+function renderLensDetail() {
+  const preset = currentPreset();
+  if (!preset) return;
+  const sourceFocal = Number(els.sourceFocal.value || 26);
+  const zoom = Number(els.cameraZoom.value || 10) / 10;
+  const adapter = els.wideAdapter.checked && preset.wideAdapter ? preset.wideAdapter.factor : 1;
+  const target = preset.wideEquivalent * zoom * adapter;
+  els.lensMatchDetail.textContent = `${sourceFocal} mm iPhone → ${target.toFixed(1)} mm equivalent view`;
+}
+
+function renderDeliveryDetail() {
+  els.dvdQualityRow.classList.toggle("hidden", $("input[name=delivery]:checked").value !== "dvd");
+}
+
 function renderPreset() {
   const preset = currentPreset();
   if (!preset) return;
   els.presetSelect.value = preset.id;
   els.presetBadge.textContent = preset.badge;
+  els.presetYear.textContent = String(preset.year);
   els.presetDescription.textContent = preset.description;
   els.presetFacts.innerHTML = preset.facts.map((fact) => `<span>${fact}</span>`).join("");
-  els.lensMatchDetail.textContent = `26 mm iPhone → ${preset.wideEquivalent} mm equivalent field of view`;
+  els.wideAdapterRow.classList.toggle("hidden", !preset.wideAdapter);
+  if (preset.wideAdapter) els.wideAdapterName.textContent = preset.wideAdapter.name;
+  else els.wideAdapter.checked = false;
+  els.audioPath.value = preset.audioDefault || "clean";
+  renderLensDetail();
   els.masterExtension.textContent = preset.family === "dv" ? ".MOV" : ".M2T";
   const hdv = preset.family === "hdv";
-  if (hdv) state.aspect = "16:9";
+  state.aspect = preset.defaultAspect;
   $$("#aspectSegment button").forEach((button) => {
     button.disabled = hdv;
     button.title = hdv ? "HDV is a native 16:9 format" : "";
@@ -239,8 +268,13 @@ function conversionPayload(sample) {
     fit: state.fit,
     character: Number(els.character.value),
     grain: Number(els.grain.value),
+    gainDb: Number(els.gainDb.value),
     lensMatch: els.lensMatch.checked,
-    cameraAudio: els.cameraAudio.checked,
+    sourceFocal: Number(els.sourceFocal.value),
+    cameraZoom: Number(els.cameraZoom.value) / 10,
+    wideAdapter: els.wideAdapter.checked,
+    audioPath: els.audioPath.value,
+    dvdQuality: els.dvdQuality.value,
     sample,
     startSeconds: sample ? Math.max(0, Number(els.sourceVideo.currentTime || 0)) : 0
   };
@@ -411,8 +445,19 @@ function bindEvents() {
     input.addEventListener("input", update);
     update();
   }
+  const updateZoom = () => {
+    const percent = (Number(els.cameraZoom.value) - 10) / 30 * 100;
+    els.cameraZoomOut.value = `${(Number(els.cameraZoom.value) / 10).toFixed(1)}×`;
+    els.cameraZoom.style.setProperty("--range", `${percent}%`);
+    renderLensDetail();
+  };
+  els.cameraZoom.addEventListener("input", updateZoom);
+  els.sourceFocal.addEventListener("change", renderLensDetail);
+  els.wideAdapter.addEventListener("change", renderLensDetail);
+  updateZoom();
   $$('input[name="delivery"]').forEach((input) => input.addEventListener("change", () => {
     $$(".delivery-option").forEach((label) => label.classList.toggle("selected", label.contains($("input[name=delivery]:checked"))));
+    renderDeliveryDetail();
   }));
   els.sampleButton.addEventListener("click", () => convert(true));
   els.convertButton.addEventListener("click", () => convert(false));

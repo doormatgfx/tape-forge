@@ -43,28 +43,30 @@ No `npm install` is necessary—the server and interface use only built-in Node/
 | Sony HVR-Z1E | 1440×1080 anamorphic, 50i, MPEG-2 4:2:0 at 25 Mb/s, 12-frame GOP | Top first | HDV `.m2t` |
 | Sony DCR-TRV950 | 720×480, 59.94i, DV 4:1:1 at 25 Mb/s | Bottom first | DV `.mov` |
 
-The enabled-by-default “Match camcorder wide end” option also reproduces the lens framing relative to a 26 mm-equivalent iPhone main camera. The PD170 begins around 43.2 mm equivalent, the Z1 around 32.5 mm in 16:9, and the TRV950 around 49 mm. Tape Forge combines this lens crop with the selected 4:3/16:9 framing crop so it does not blindly apply both at full strength. Turn it off if the source was already shot zoomed-in, through a tele lens, or with framing intentionally matched on location.
+The enabled-by-default field-of-view match reproduces lens framing from a selectable 24, 26, or 28 mm-equivalent iPhone main camera. The PD170 begins around 43.2 mm equivalent, the Z1 around 32.5 mm in 16:9, and the TRV950 around 49 mm. A 1×–4× camcorder zoom control follows the period lens by cropping the high-resolution source, and the PD170 profile includes its supplied 0.7× wide adapter. Tape Forge combines optical matching with the selected aspect crop rather than applying both blindly. Turn matching off if framing was already recreated on location.
+
+The Z1 profile now includes its measured roughly 990×1080 sensor sampling before the 1440×1080 HDV raster, pixel-shift/detail-circuit character, measured noise target, and published color tendencies. SD widescreen modes include the cameras’ electronic vertical crop and rescale instead of treating 16:9 as a lossless modern sensor mode.
 
 The default “Playback copy” first creates the native intermediate, then decodes it to a broadly playable H.264 MP4. Both temporal fields are motion-adaptively deinterlaced into distinct 50p or 59.94p frames. This preserves the codec imprint and field motion while avoiding poor deinterlacing in browsers and social apps. “Tape-native master” retains the original interlaced structure.
 
-“DVD-release rip” adds another real generation: camera master → 720×480/576 interlaced 4:2:0 MPEG-2 at 5.5 Mb/s with DVD-style GOP and AC-3 audio → 29.97p/25p H.264 MP4. The final stage intentionally follows the common period web-upload path that reduced 59.94/50 temporal fields to 29.97/25 progressive frames. This models the softness, extra chroma loss, ringing, motion-dependent macroblocking, and reduced motion cadence of footage distributed on DVD and later uploaded. A bit-perfect disc rip by itself does not degrade a video; the DVD authoring encode and later web transcode do.
+“DVD-release rip” adds another real generation: camera master → 720×480/576 interlaced 4:2:0 MPEG-2 with DVD-style GOP and AC-3 audio → 29.97p/25p H.264 MP4. Choose an 8 Mb/s high-quality, 5.5 Mb/s typical, or 3 Mb/s long-play encode to control actual MPEG-2 stress. The final stage follows the common upload path that collapsed 59.94/50 temporal fields to 29.97/25 progressive frames. A bit-perfect disc rip itself causes no loss; DVD authoring and later transcoding do.
 
 ## Best iPhone capture settings
 
 For an NTSC/60i profile:
 
-- Shoot 59.94 or 60 fps with a 1/60 shutter.
+- Shoot 59.94 or 60 fps with a 1/60 shutter. Exact 60.000 fps is conformed to 59.94 by a matched 0.1% video/audio slowdown, avoiding periodic frame drops.
 - Use 4K and the highest practical bitrate; ProRes is useful but not required.
 - Turn off HDR, Dolby Vision, Cinematic mode, Action mode, portrait blur, and automatic frame-rate reduction.
-- Use the main 1× camera and lock exposure, white balance, and focus in a manual video app.
-- Compose a little wider than the intended result when “Match camcorder wide end” is enabled; the 26 mm iPhone view contains substantially more around the edges than these cameras did without a wide-angle adapter.
+- Use the main 1× camera, select its actual 24/26/28 mm equivalent in Tape Forge, and lock exposure, white balance, and focus in a manual video app.
+- Compose a little wider than the intended result when field-of-view matching is enabled; the iPhone main camera contains substantially more around the edges than these cameras did without a wide-angle adapter.
 - Keep ISO low when you can. Add gain texture in Tape Forge instead of baking in aggressive iPhone noise reduction.
 - Compose with a 4:3 guide for PD170/TRV950 or 16:9 for Z1 HDV.
-- Standard optical stabilization is fine; avoid gimbal-perfect movement if handheld camcorder energy is the goal.
+- Standard optical stabilization is fine; avoid gimbal-perfect movement if handheld camcorder energy is the goal. Avoid fast pans that reveal iPhone rolling shutter, which three-CCD camcorders did not have.
 
 For a PAL/50i profile, use 50 fps and a 1/50 shutter. This also avoids lighting flicker in most 50 Hz regions.
 
-The most important setting is the source frame rate. A 30 fps **progressive** source can be encoded as 60i, but every pair of fields will originate from the same moment. Genuine NTSC 60i files are also commonly reported as 29.97 fps because they contain 29.97 complete interlaced frames, each made from two fields captured 1/59.94 second apart. Tape Forge now reads the field-order metadata so it accepts 29.97i as full field-rate motion while still warning about 29.97p.
+The most important setting is the source frame rate. A 30 fps **progressive** source can be encoded as 60i, but every pair of fields will originate from the same moment. Genuine NTSC 60i files are commonly reported as 29.97 fps because each complete interlaced frame contains two fields captured 1/59.94 second apart. Tape Forge reads field-order metadata, recognizes 29.97i as full field-rate motion, and separately warns about likely variable-frame-rate sources.
 
 ## What the converter models
 
@@ -73,13 +75,17 @@ The most important setting is the source frame rate. A 30 fps **progressive** so
 - Camera-specific wide-end field-of-view matching from a 26 mm-equivalent iPhone source
 - NTSC DV 4:1:1, PAL DV 4:2:0, or HDV 4:2:0 chroma
 - Native DV intraframe or 25 Mb/s MPEG-2 long-GOP compression
-- Restrained 3CCD-era saturation, edge enhancement, channel offset, highlight clipping, and electronic texture
+- Measurement-guided 3CCD-era color, edge-detail response, highlight handling, and gain-dependent electronic noise
+- Z1 sensor-resolution limiting before HDV encoding and SD widescreen sensor crop/rescale behavior
+- Explicit full/limited-range normalization and correct NTSC/PAL/HD color-matrix conversions
 - HDR/PQ/HLG tone mapping to period Rec.709 when HDR cannot be avoided
-- 48 kHz camera-style audio filtering and light limiting (optional)
+- Clean/XLR, on-camera-mic approximation, or source-tone audio paths before the native 48 kHz recording codec
 
 ## What must happen while shooting
 
-Post cannot accurately manufacture the small-sensor depth of field, field-rate motion exposure, CCD vertical smear, period autofocus behavior, zoom mechanics, or lighting. Tape Forge deliberately avoids adding generic VHS scanlines, head switching, or analog chroma noise: PD-series DVCAM and Z1 HDV are digital tape formats, so those artifacts would be the wrong recording technology. Healthy tape is usually clean; damaged-tape glitches are not part of the normal camera look.
+Post cannot accurately manufacture small-sensor depth of field, missing field-rate motion, the original shutter exposure, CCD vertical smear, period autofocus behavior, or lighting. It also cannot undo iPhone rolling shutter and computational processing already baked in. Tape Forge deliberately avoids generic VHS scanlines, head switching, analog color noise, and random tape damage: those are the wrong recording technology for a healthy digital tape.
+
+The implementation basis, confidence levels, equations, format path, and known limits are documented in [ACCURACY.md](./ACCURACY.md).
 
 ## Verification
 
@@ -93,9 +99,10 @@ The tests validate the generated filter/encoder graphs and execute representativ
 
 ## Technical references
 
-- [Sony DSR-PD170 specifications](https://www.sony.jp/pro/products/DSR-PD170/spec.html)
-- [Sony DVCAM product catalogue](https://www.sony.jp/products/catalog/DVCAM_sou0803.pdf)
-- [Sony HVR-Z1E operating instructions](https://pro.sony/s3/cms-static-content/operation-manual/2514607341.pdf)
+- [BBC/EBU engineering evaluation of the HVR-Z1E](https://downloads.bbc.co.uk/rd/pubs/whp/whp-pdf-files/WHP034_ADD20-Sony-HVRZ1E-FX1E.pdf)
+- [Sony DSR-PD170P operating instructions](https://pro.sony/s3/cms-static-content/operation-manual/3087464531.pdf)
+- [Sony DCR-TRV950 specifications](https://www.sony.co.uk/electronics/support/camcorders-and-video-cameras-tape-camcorders/dcr-trv950e/specifications)
+- [Original HDV technical announcement](https://global.canon/ja/news/2003/hdv.html)
 - [FFmpeg filter documentation](https://ffmpeg.org/ffmpeg-filters.html)
 
 Tape Forge is an independent tool and is not affiliated with Sony or Apple. Camera names identify the recording systems being modeled.

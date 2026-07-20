@@ -10,6 +10,7 @@ import {
   buildDvdArgs,
   buildMasterArgs,
   buildShareArgs,
+  buildSourcePreviewFilters,
   isHdrProbe,
   outputName,
   qualityReport
@@ -147,14 +148,13 @@ async function createSourcePreview(inputPath, outputPath, probe) {
     return { mode: "remux", duration, limited: false };
   }
 
-  const filters = isHdrProbe(probe)
-    ? "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2"
-    : "scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p";
+  const filters = buildSourcePreviewFilters(probe);
   try {
     await collectProcess("ffmpeg", [
       ...common,
       "-vf", filters,
       "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-profile:v", "high",
+      "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
       "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
       "-movflags", "+faststart", "-f", "mp4", outputPath
     ]);
@@ -221,11 +221,15 @@ async function startConversion(session, request) {
   const options = {
     aspect: request.aspect === "16:9" ? "16:9" : "4:3",
     fit: request.fit === "letterbox" ? "letterbox" : "crop",
-    character: Number(request.character ?? 70),
-    grain: Number(request.grain ?? 35),
+    character: Number(request.character ?? 100),
+    grain: Number(request.grain ?? 50),
+    gainDb: [0, 6, 12, 18].includes(Number(request.gainDb)) ? Number(request.gainDb) : 0,
     lensMatch: request.lensMatch !== false,
-    sourceFocal: 26,
-    cameraAudio: request.cameraAudio !== false,
+    sourceFocal: Number(request.sourceFocal ?? 26),
+    cameraZoom: Number(request.cameraZoom ?? 1),
+    wideAdapter: request.wideAdapter === true,
+    audioPath: ["clean", "internal", "source"].includes(request.audioPath) ? request.audioPath : preset.audioDefault,
+    dvdQuality: ["hq", "standard", "compressed"].includes(request.dvdQuality) ? request.dvdQuality : "standard",
     startSeconds: sample ? Math.max(0, Number(request.startSeconds || 0)) : 0,
     clipSeconds: sample ? 5 : 0
   };
@@ -256,7 +260,8 @@ async function startConversion(session, request) {
         inputPath: cameraMasterPath,
         outputPath: dvdIntermediatePath,
         presetId: preset.id,
-        aspect: options.aspect
+        aspect: options.aspect,
+        quality: options.dvdQuality
       });
       await ffmpegWithProgress(dvdArgs, duration, session, job, "Authoring the DVD generation", 0.58, 0.30);
       await unlink(cameraMasterPath).catch(() => {});

@@ -87,7 +87,7 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>
             </div>
             <div class="preset-card">
-              <div class="preset-head"><span class="camera-badge" id="presetBadge">DVCAM · NTSC</span><span class="era">2003</span></div>
+              <div class="preset-head"><span class="camera-badge" id="presetBadge">DVCAM · NTSC</span><span class="era" id="presetYear">2003</span></div>
               <p id="presetDescription"></p>
               <div class="format-grid" id="presetFacts"></div>
             </div>
@@ -109,25 +109,55 @@
               </div>
             </div>
             <div class="slider-control">
-              <div class="slider-label"><div><span class="field-title">Camera character</span><small>CCD color, edge detail & highlight clipping</small></div><output id="characterOut">70</output></div>
-              <input type="range" id="character" min="0" max="100" value="70">
+              <div class="slider-label"><div><span class="field-title">Camera response</span><small>Published/period-tested CCD color and detail behavior</small></div><output id="characterOut">100</output></div>
+              <input type="range" id="character" min="0" max="100" value="100">
               <div class="range-ends"><span>Clean transfer</span><span>Full profile</span></div>
             </div>
             <div class="slider-control">
-              <div class="slider-label"><div><span class="field-title">Sensor texture</span><small>Fine electronic luma/chroma noise</small></div><output id="grainOut">35</output></div>
-              <input type="range" id="grain" min="0" max="100" value="35">
-              <div class="range-ends"><span>Fine</span><span>High gain</span></div>
+              <div class="slider-label"><div><span class="field-title">Noise calibration</span><small>Trim around the profile's nominal electronic noise</small></div><output id="grainOut">50</output></div>
+              <input type="range" id="grain" min="0" max="100" value="50">
+              <div class="range-ends"><span>None</span><span>2× nominal</span></div>
+            </div>
+            <div class="control-row">
+              <div><span class="field-title">Camera gain</span><small>Noise amplitude for the gain used on the old camera</small></div>
+              <select class="inline-select" id="gainDb">
+                <option value="0">0 dB</option>
+                <option value="6">+6 dB</option>
+                <option value="12">+12 dB</option>
+                <option value="18">+18 dB</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <div><span class="field-title">iPhone lens</span><small>35 mm equivalent used while shooting</small></div>
+              <select class="inline-select" id="sourceFocal">
+                <option value="24">24 mm</option>
+                <option value="26" selected>26 mm</option>
+                <option value="28">28 mm</option>
+              </select>
+            </div>
+            <div class="slider-control">
+              <div class="slider-label"><div><span class="field-title">Camcorder zoom position</span><small>Matches framing; extreme crops cannot retain optical detail</small></div><output id="cameraZoomOut">1.0×</output></div>
+              <input type="range" id="cameraZoom" min="10" max="40" value="10" step="1">
+              <div class="range-ends"><span>Wide end</span><span>4×</span></div>
             </div>
             <label class="switch-row">
-              <span><b>Match camcorder wide end</b><small id="lensMatchDetail">26 mm iPhone → 43.2 mm equivalent field of view</small></span>
+              <span><b>Match camcorder field of view</b><small id="lensMatchDetail">26 mm iPhone → 43.2 mm equivalent field of view</small></span>
               <input type="checkbox" id="lensMatch" checked>
               <i aria-hidden="true"></i>
             </label>
-            <label class="switch-row">
-              <span><b>Camera audio path</b><small>48 kHz filtering and light limiter compression</small></span>
-              <input type="checkbox" id="cameraAudio" checked>
+            <label class="switch-row hidden" id="wideAdapterRow">
+              <span><b id="wideAdapterName">Sony 0.7× wide adapter</b><small>Use only when matching footage shot through the adapter</small></span>
+              <input type="checkbox" id="wideAdapter">
               <i aria-hidden="true"></i>
             </label>
+            <div class="control-row">
+              <div><span class="field-title">Audio path</span><small>Recording codec is always native; mic color is optional</small></div>
+              <select class="inline-select" id="audioPath">
+                <option value="clean">Clean / XLR</option>
+                <option value="internal">On-camera mic approximation</option>
+                <option value="source">Source tone</option>
+              </select>
+            </div>
           </div>
 
           <div class="panel delivery-panel">
@@ -150,6 +180,14 @@
               <span><b>Tape-native master</b><small>Interlaced DV MOV or HDV M2T for archival/editing</small></span>
               <strong id="masterExtension">.MOV</strong>
             </label>
+            <div class="delivery-detail hidden" id="dvdQualityRow">
+              <label for="dvdQuality"><b>DVD encoder load</b><small>This changes the real MPEG-2 generation, not a fake overlay.</small></label>
+              <select class="inline-select" id="dvdQuality">
+                <option value="standard" selected>Typical · 5.5 Mb/s</option>
+                <option value="hq">High quality · 8 Mb/s</option>
+                <option value="compressed">Long-play · 3 Mb/s</option>
+              </select>
+            </div>
           </div>
 
           <div class="actions">
