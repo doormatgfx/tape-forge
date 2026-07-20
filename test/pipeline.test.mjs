@@ -86,6 +86,96 @@ test("HDR sources are explicitly tone-mapped before the period grade", () => {
   assert.match(filters, /zscale=p=bt709/);
 });
 
+test("camera response includes optical envelope, knee, and chroma bandwidth", () => {
+  const pd = buildVideoFilters("pd170-ntsc", { character: 100, grain: 50, gainDb: 0 }, SDR_PROBE);
+  assert.match(pd, /gblur=sigma=0\.480:sigmaV=0\.240/);
+  assert.match(pd, /curves=all=/);
+  assert.match(pd, /smartblur=.*cr=/);
+  assert.match(pd, /noise=c0s=/);
+  const zero = buildVideoFilters("pd170-ntsc", { character: 0, grain: 0 }, SDR_PROBE);
+  assert.doesNotMatch(zero, /gblur=/);
+  assert.doesNotMatch(zero, /smartblur=/);
+});
+
+test("gain reduces detail enhancement and scales electronic noise", () => {
+  const clean = buildVideoFilters("trv950-ntsc", { character: 100, grain: 50, gainDb: 0 }, SDR_PROBE);
+  const gained = buildVideoFilters("trv950-ntsc", { character: 100, grain: 50, gainDb: 18 }, SDR_PROBE);
+  const cleanSharp = Number(clean.match(/unsharp=5:3:([0-9.]+)/)[1]);
+  const gainedSharp = Number(gained.match(/unsharp=5:3:([0-9.]+)/)[1]);
+  assert.ok(gainedSharp < cleanSharp, `expected gain to soften detail (${gainedSharp} < ${cleanSharp})`);
+  const cleanNoise = Number(clean.match(/noise=c0s=(\d+)/)[1]);
+  const gainedNoise = Number(gained.match(/noise=c0s=(\d+)/)[1]);
+  assert.ok(gainedNoise > cleanNoise, `expected gain to raise noise (${gainedNoise} > ${cleanNoise})`);
+  assert.match(gained, /noise=c0s=\d+:c0f=u/);
+});
+
+test("Z1 detail path keeps sensor limit plus mild alias ring", () => {
+  const filters = buildVideoFilters("z1-ntsc", { character: 100, gainDb: 0 }, SDR_PROBE);
+  assert.match(filters, /scale=990:1080:flags=bilinear/);
+  assert.match(filters, /gblur=sigma=/);
+  assert.match(filters, /unsharp=3:3:0\.120/);
+});
+
+test("V1 classic look restores the first-release grade stack", () => {
+  const filters = buildVideoFilters("pd170-ntsc", { lookMode: "v1", character: 70, grain: 35 }, SDR_PROBE);
+  assert.match(filters, /eq=contrast=1\.0385/);
+  assert.match(filters, /colorlevels=rimax=0\.9685/);
+  assert.match(filters, /unsharp=5:5:0\.294/);
+  assert.match(filters, /chromashift=cbh=-1:crh=1:edge=smear/);
+  assert.match(filters, /noise=c0s=1:c0f=t\+u/);
+  assert.doesNotMatch(filters, /gblur=/);
+  assert.doesNotMatch(filters, /smartblur=/);
+  assert.doesNotMatch(filters, /curves=all=/);
+  // Format path stays modern.
+  assert.match(filters, /interlace=scan=bff/);
+  assert.match(filters, /format=yuv411p/);
+  assert.match(filters, /colorspace=all=smpte170m/);
+  assert.match(filters, /colorspace=all=bt709/);
+});
+
+test("Pure V1 recreates the original 1.0 filter graph", () => {
+  const filters = buildVideoFilters("pd170-ntsc", {
+    lookMode: "pure-v1",
+    character: 70,
+    grain: 35,
+    aspect: "4:3",
+    fit: "crop",
+    lensMatch: true
+  }, SDR_PROBE);
+  assert.equal(filters, [
+    "setrange=limited",
+    "fps=60000/1001",
+    "crop=iw*0.80247:ih*0.80247",
+    "scale=w=640:h=480:force_original_aspect_ratio=increase:flags=lanczos",
+    "crop=640:480",
+    "scale=720:480:flags=bicubic",
+    "setsar=8/9",
+    "eq=contrast=1.0385:brightness=-0.0084:saturation=1.0560:gamma=0.9755",
+    "colorlevels=rimax=0.9685:gimax=0.9685:bimax=0.9685",
+    "unsharp=5:5:0.294:3:3:0",
+    "chromashift=cbh=-1:crh=1:edge=smear",
+    "noise=c0s=1:c0f=t+u:c1s=1:c1f=t:c2s=1:c2f=t",
+    "interlace=scan=bff:lowpass=complex",
+    "format=yuv411p"
+  ].join(","));
+  assert.doesNotMatch(filters, /colorspace=/);
+  assert.doesNotMatch(filters, /gblur=/);
+  assert.doesNotMatch(filters, /scale=990:1080/);
+  const z1 = buildVideoFilters("z1-ntsc", { lookMode: "pure-v1", character: 70, grain: 35 }, SDR_PROBE);
+  assert.doesNotMatch(z1, /scale=990:1080/);
+  assert.match(z1, /scale=1440:1080:flags=bicubic/);
+  const args = buildMasterArgs({
+    inputPath: "in.mov",
+    outputPath: "out.mov",
+    presetId: "pd170-ntsc",
+    options: { lookMode: "pure-v1", character: 70, grain: 35, audioPath: "clean" },
+    probe: SDR_PROBE
+  });
+  assert.ok(!args.includes("-fps_mode"));
+  assert.ok(!args.includes("-color_primaries"));
+  assert.match(args[args.indexOf("-af") + 1], /highpass=f=70/);
+});
+
 test("playback copy bobs both fields and restores square pixels", () => {
   const args = buildShareArgs({ inputPath: "master.mov", outputPath: "share.mp4", presetId: "pd170-ntsc", aspect: "4:3" });
   const filters = args[args.indexOf("-vf") + 1];

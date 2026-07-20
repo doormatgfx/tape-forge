@@ -22,16 +22,36 @@ An exact 60.000 fps iPhone source is slowed by 0.1% to 59.94 instead of periodic
 The HVR-Z1 profile uses Alan Roberts’ BBC/EBU camera evaluation as its main engineering reference. The implementation models:
 
 - approximately 990×1080 sensor sampling before the 1440×1080 HDV raster;
-- the modest extra horizontal resolution, alias-prone high detail, and visible edge ringing associated with the pixel-shifted three-CCD block and detail circuit;
+- a residual optical/OLPF envelope after that upsample, then a detail circuit with mild overshoot (alias-prone edge ring);
+- the modest extra horizontal resolution and visible edge ringing associated with the pixel-shifted three-CCD block and detail circuit;
 - a restrained increase in red/blue saturation and a small magenta-to-red bias;
 - nominal output noise near the measured roughly 43 dB luma SNR, with electronic gain increasing noise amplitude in dB;
 - a standard/normal video response, not Cineframe or an invented film curve.
 
-The PD170 profile follows Sony’s operating data and period testing: three 1/3-inch CCDs, roughly 340k effective video pixels per CCD, more than 520 measured horizontal TV lines, 60i/50i operation, a 43.2 mm-equivalent bare wide end, and the supplied 0.7× wide adapter. The camera and DVCAM versions use the same DV picture data; DVCAM changes tape speed and track pitch, which a file cannot represent.
+The PD170 profile follows Sony’s operating data and period testing: three 1/3-inch CCDs, roughly 340k effective video pixels per CCD, more than 520 measured horizontal TV lines, 60i/50i operation, a 43.2 mm-equivalent bare wide end, and the supplied 0.7× wide adapter. The pipeline applies a soft resolution envelope aimed at that TVL class before DV detail enhancement so a 4K iPhone source does not remain optically “too clean.” The camera and DVCAM versions use the same DV picture data; DVCAM changes tape speed and track pitch, which a file cannot represent.
 
-The TRV950 profile follows Sony’s published three 1/4.7-inch CCD, 690k-active-pixel video, 49–588 mm-equivalent lens, interlaced capture, and camera-noise-reduction specifications. No comparable laboratory response report was found, so its color/detail/noise profile is intentionally conservative and has lower confidence than the Z1 model.
+The TRV950 profile follows Sony’s published three 1/4.7-inch CCD, 690k-active-pixel video, 49–588 mm-equivalent lens, interlaced capture, and camera-noise-reduction specifications. No comparable laboratory response report was found, so its color/detail/noise profile is intentionally more consumer-leaning (softer optics, stronger edge enhance, higher noise, stronger gain softness) and has lower confidence than the Z1 model.
 
-Noise is synthesized at the target camera raster before compression. The `Noise calibration` control is centered at the profile’s nominal estimate; gain choices increase noise voltage by `10^(gain dB / 20)`. This is physically motivated, but it cannot reproduce the exact fixed-pattern and frequency distribution of an individual sensor.
+### Look models
+
+- **Studio** (default): measurement-guided optical envelope, video knee, gain-linked detail, fixed-pattern noise, and chroma bandwidth limiting described below.
+- **V1 grade**: the first-release aesthetic grade from Tape Forge 1.0 — punchier `eq`, hard `colorlevels` highlight clip, single isotropic `unsharp`, mild `chromashift`, and simple grain — on the modern color/FOV/codec path.
+- **Pure V1**: bit-for-bit recreation of the original 1.0 video filter graph: `setrange=limited` (no matrix conversion), original FOV crop (no zoom/adapter/sensor/16:9 electronic crop), the V1 grade stack, plain `fps` without NTSC 0.1% conform, no target matrix tagging, and the original on-camera audio filter when not set to source tone.
+
+V1 modes were originally tuned near Camera response **70** and Noise **35** (Pure V1 snaps the UI to those). Studio is tuned near **100** / **50**.
+
+### Signal path order (camera raster)
+
+1. Fit / FOV crop and scale into the camera’s working raster (including Z1 sensor width and SD 16:9 electronic crop).
+2. Soft anisotropic optical/OLPF envelope (`gblur` horizontal-biased).
+3. Period-style grade (`eq`) and a mild highlight knee (`curves`) so upper midtones compress like video, not modern SDR.
+4. Detail circuit (`unsharp`, gain-reduced; Z1 adds a short-radius ring). Gain models DNR-ish loss of fine enhancement.
+5. Measurement-guided color bias where referenced (Z1).
+6. Electronic noise: temporal + mild fixed-pattern component; voltage scales as `10^(gain dB / 20)`. At higher levels a one-pixel horizontal average introduces slight CCD-like spatial correlation.
+7. Target matrix conversion, then chroma bandwidth limiting (`smartblur` on chroma only) before hard 4:1:1 / 4:2:0 subsample so chroma does not alias from full-bandwidth 4:4:4.
+8. Field interlace with complex vertical anti-twitter low-pass, then the native codec.
+
+Noise is synthesized at the target camera raster before compression. The `Noise calibration` control is centered at the profile’s nominal estimate. This is physically motivated, but it cannot reproduce the exact fixed-pattern and frequency distribution of an individual sensor. The knee and optical envelope are profile defaults tuned from published behavior, not per-unit lab curves.
 
 ## Geometry
 

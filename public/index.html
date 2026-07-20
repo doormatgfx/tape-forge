@@ -55,6 +55,15 @@
             <div class="source-loaded hidden" id="sourceLoaded">
               <div class="preview-shell">
                 <video id="sourceVideo" controls playsinline preload="metadata"></video>
+                <div class="preview-placeholder hidden" id="previewPlaceholder">
+                  <div class="preview-placeholder-copy">
+                    <span class="section-kicker">BROWSER PREVIEW</span>
+                    <h3>Optional on Brave / Chromium</h3>
+                    <p>Conversion always uses your original file. A browser-safe proxy is only needed for on-page playback and A/B review—skip it if you want to convert immediately.</p>
+                    <button class="button ghost" type="button" id="loadPreviewButton">Load browser preview</button>
+                    <small id="previewStatus">Not prepared</small>
+                  </div>
+                </div>
                 <div class="preview-badge">SOURCE</div>
               </div>
               <div class="source-meta">
@@ -108,8 +117,16 @@
                 <button type="button" data-value="letterbox">Fit</button>
               </div>
             </div>
+            <div class="control-row">
+              <div><span class="field-title">Look model</span><small id="lookModelDetail">Measurement-guided CCD response</small></div>
+              <div class="segment segment-triple" id="lookSegment">
+                <button type="button" data-value="studio" class="active">Studio</button>
+                <button type="button" data-value="v1">V1 grade</button>
+                <button type="button" data-value="pure-v1">Pure V1</button>
+              </div>
+            </div>
             <div class="slider-control">
-              <div class="slider-label"><div><span class="field-title">Camera response</span><small>Published/period-tested CCD color and detail behavior</small></div><output id="characterOut">100</output></div>
+              <div class="slider-label"><div><span class="field-title">Camera response</span><small id="characterDetail">Published/period-tested CCD color and detail behavior</small></div><output id="characterOut">100</output></div>
               <input type="range" id="character" min="0" max="100" value="100">
               <div class="range-ends"><span>Clean transfer</span><span>Full profile</span></div>
             </div>

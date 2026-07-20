@@ -9,11 +9,27 @@ const state = {
   reports: {},
   aspect: "4:3",
   fit: "crop",
+  lookMode: "studio",
   converting: false,
   eventSource: null,
   compareOffset: 0,
-  compareDuration: 0
+  compareDuration: 0,
+  sourcePreview: null,
+  sourcePreviewReady: false,
+  previewLoading: false,
+  localObjectUrl: null,
+  lastFile: null
 };
+
+/** Chromium-family browsers (Brave, Chrome, Edge, Opera) struggle with iPhone MOV/HEVC. */
+function isChromiumLikeBrowser() {
+  const ua = navigator.userAgent;
+  if (/Firefox\//i.test(ua)) return false;
+  if (/Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Brave/i.test(ua)) return false;
+  return /Chrome|Chromium|Edg|OPR|Brave|CriOS|EdgiOS/i.test(ua);
+}
+
+const SKIP_PREVIEW_ON_UPLOAD = isChromiumLikeBrowser();
 
 const els = {
   engineStatus: $("#engineStatus"),
@@ -28,6 +44,9 @@ const els = {
   uploadPercent: $("#uploadPercent"),
   sourceLoaded: $("#sourceLoaded"),
   sourceVideo: $("#sourceVideo"),
+  previewPlaceholder: $("#previewPlaceholder"),
+  loadPreviewButton: $("#loadPreviewButton"),
+  previewStatus: $("#previewStatus"),
   sourceName: $("#sourceName"),
   sourceSpec: $("#sourceSpec"),
   sourceCheck: $("#sourceCheck"),
@@ -41,6 +60,8 @@ const els = {
   masterExtension: $("#masterExtension"),
   character: $("#character"),
   characterOut: $("#characterOut"),
+  characterDetail: $("#characterDetail"),
+  lookModelDetail: $("#lookModelDetail"),
   grain: $("#grain"),
   grainOut: $("#grainOut"),
   gainDb: $("#gainDb"),
@@ -136,6 +157,56 @@ function renderDeliveryDetail() {
   els.dvdQualityRow.classList.toggle("hidden", $("input[name=delivery]:checked").value !== "dvd");
 }
 
+function renderLookModel() {
+  const pure = state.lookMode === "pure-v1";
+  const v1Grade = state.lookMode === "v1";
+  const legacy = pure || v1Grade;
+  setSegment("lookSegment", state.lookMode);
+  if (els.lookModelDetail) {
+    els.lookModelDetail.textContent = pure
+      ? "Full Tape Forge 1.0 path (color, fit, grade, audio)"
+      : v1Grade
+        ? "1.0 grade on the modern format path"
+        : "Measurement-guided CCD response";
+  }
+  if (els.characterDetail) {
+    els.characterDetail.textContent = pure
+      ? "Original 1.0 strength (defaults snap to 70 / 35)"
+      : v1Grade
+        ? "V1 contrast, clip, edge and chromashift (tuned near 70)"
+        : "Published/period-tested CCD color and detail behavior";
+  }
+  // Gain only shapes the studio noise/detail model.
+  els.gainDb.disabled = legacy;
+  els.gainDb.title = legacy ? "Camera gain applies to the Studio look model" : "";
+  els.gainDb.closest(".control-row")?.classList.toggle("dimmed", legacy);
+  // Pure V1 ignores zoom/adapter (1.0 FOV formula only).
+  els.cameraZoom.disabled = pure;
+  els.wideAdapter.disabled = pure;
+  els.cameraZoom.closest(".slider-control")?.classList.toggle("dimmed", pure);
+  els.wideAdapterRow?.classList.toggle("dimmed", pure);
+  if (els.lensMatchDetail && pure) {
+    const sourceFocal = Number(els.sourceFocal.value || 26);
+    const preset = currentPreset();
+    if (preset) {
+      els.lensMatchDetail.textContent = `${sourceFocal} mm iPhone → ${preset.wideEquivalent} mm wide (Pure V1 FOV)`;
+    }
+  } else if (!pure) {
+    renderLensDetail();
+  }
+}
+
+function applyLookDefaults(lookMode) {
+  if (lookMode === "pure-v1") {
+    els.character.value = "70";
+    els.grain.value = "35";
+    els.characterOut.value = "70";
+    els.grainOut.value = "35";
+    els.character.style.setProperty("--range", "70%");
+    els.grain.style.setProperty("--range", "35%");
+  }
+}
+
 function renderPreset() {
   const preset = currentPreset();
   if (!preset) return;
@@ -172,9 +243,35 @@ function renderChecks() {
     </div>`).join("");
 }
 
-function renderSource(name, probe, sourcePreview = null) {
+function revokeLocalObjectUrl() {
+  if (state.localObjectUrl) {
+    URL.revokeObjectURL(state.localObjectUrl);
+    state.localObjectUrl = null;
+  }
+}
+
+function showPreviewPlaceholder(message = "Not prepared") {
+  els.sourceVideo.classList.add("preview-hidden");
+  els.sourceVideo.removeAttribute("src");
+  els.sourceVideo.load();
+  els.previewPlaceholder.classList.remove("hidden");
+  els.previewStatus.textContent = message;
+  els.loadPreviewButton.disabled = state.previewLoading || !state.probe;
+  els.loadPreviewButton.textContent = state.previewLoading ? "Preparing preview…" : "Load browser preview";
+}
+
+function showPreviewPlayer(src) {
+  els.previewPlaceholder.classList.add("hidden");
+  els.sourceVideo.classList.remove("preview-hidden");
+  els.sourceVideo.src = src;
+  els.sourceVideo.load();
+}
+
+function renderSource(name, probe, sourcePreview = null, { previewReady = false } = {}) {
   const video = probe.streams?.find((stream) => stream.codec_type === "video") || {};
   const fps = parseRate(video.avg_frame_rate || video.r_frame_rate);
+  state.sourcePreview = sourcePreview;
+  state.sourcePreviewReady = Boolean(previewReady || sourcePreview);
   els.sourceName.textContent = name;
   els.sourceSpec.textContent = [
     `${video.width || "?"} × ${video.height || "?"}`,
@@ -182,16 +279,76 @@ function renderSource(name, probe, sourcePreview = null) {
     String(video.codec_name || "video").toUpperCase(),
     formatDuration(probe.format?.duration),
     formatBytes(probe.format?.size),
-    sourcePreview?.limited ? `PREVIEW: FIRST ${formatDuration(sourcePreview.duration)}` : null
+    sourcePreview?.limited ? `PREVIEW: FIRST ${formatDuration(sourcePreview.duration)}` : null,
+    !state.sourcePreviewReady && SKIP_PREVIEW_ON_UPLOAD ? "PREVIEW OPTIONAL" : null
   ].filter(Boolean).join(" · ");
   els.dropEmpty.classList.add("hidden");
   els.uploading.classList.add("hidden");
   els.sourceLoaded.classList.remove("hidden");
   els.sourceCheck.classList.remove("hidden");
-  els.sourceVideo.src = `/api/sessions/${state.sessionId}/source-preview`;
   els.sampleButton.disabled = false;
   els.convertButton.disabled = false;
+
+  if (state.sourcePreviewReady) {
+    showPreviewPlayer(`/api/sessions/${state.sessionId}/source-preview?t=${Date.now()}`);
+  } else if (state.localObjectUrl) {
+    // Try the original file in-browser; Chromium often fails on HEVC MOV and we fall back.
+    showPreviewPlayer(state.localObjectUrl);
+    const onError = () => {
+      els.sourceVideo.removeEventListener("error", onError);
+      if (!state.sourcePreviewReady) {
+        showPreviewPlaceholder(SKIP_PREVIEW_ON_UPLOAD
+          ? "Original not playable here — load a browser-safe proxy when you want playback"
+          : "Load a browser-safe proxy for on-page playback");
+      }
+    };
+    els.sourceVideo.addEventListener("error", onError, { once: true });
+  } else {
+    showPreviewPlaceholder(SKIP_PREVIEW_ON_UPLOAD
+      ? "Skipped on Brave/Chromium — convert without waiting, or load when needed"
+      : "Browser preview not prepared");
+  }
   renderChecks();
+}
+
+async function loadBrowserPreview({ silent = false } = {}) {
+  if (!state.sessionId || !state.probe || state.previewLoading) return state.sourcePreviewReady;
+  if (state.sourcePreviewReady) {
+    showPreviewPlayer(`/api/sessions/${state.sessionId}/source-preview?t=${Date.now()}`);
+    return true;
+  }
+  state.previewLoading = true;
+  els.loadPreviewButton.disabled = true;
+  els.loadPreviewButton.textContent = "Preparing preview…";
+  els.previewStatus.textContent = "Building browser-safe H.264 proxy…";
+  if (!silent) showToast("Preparing browser preview from the original file…");
+  try {
+    const body = await request(`/api/sessions/${state.sessionId}/source-preview`, { method: "POST" });
+    state.sourcePreview = body.sourcePreview;
+    state.sourcePreviewReady = true;
+    revokeLocalObjectUrl();
+    showPreviewPlayer(`/api/sessions/${state.sessionId}/source-preview?t=${Date.now()}`);
+    const limited = body.sourcePreview?.limited
+      ? ` · PREVIEW: FIRST ${formatDuration(body.sourcePreview.duration)}`
+      : "";
+    if (limited && !els.sourceSpec.textContent.includes("PREVIEW:")) {
+      els.sourceSpec.textContent = `${els.sourceSpec.textContent.replace(/ · PREVIEW OPTIONAL/, "")}${limited}`;
+    }
+    if (!silent) showToast("Browser preview ready.");
+    return true;
+  } catch (error) {
+    els.previewStatus.textContent = error.message || "Preview failed";
+    els.loadPreviewButton.disabled = false;
+    els.loadPreviewButton.textContent = "Retry browser preview";
+    if (!silent) showToast(error.message || "Could not build browser preview");
+    return false;
+  } finally {
+    state.previewLoading = false;
+    if (!state.sourcePreviewReady) {
+      els.loadPreviewButton.disabled = false;
+      els.loadPreviewButton.textContent = "Load browser preview";
+    }
+  }
 }
 
 async function ensureSession() {
@@ -231,15 +388,25 @@ function upload(file) {
     els.uploadPercent.textContent = "0%";
     els.outputCard.classList.add("hidden");
     els.comparisonCard.classList.add("hidden");
+    revokeLocalObjectUrl();
+    state.lastFile = file;
+    state.localObjectUrl = URL.createObjectURL(file);
+    state.sourcePreview = null;
+    state.sourcePreviewReady = false;
 
+    const previewParam = SKIP_PREVIEW_ON_UPLOAD ? "0" : "1";
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `/api/sessions/${state.sessionId}/input?name=${encodeURIComponent(file.name)}`);
+    xhr.open("PUT", `/api/sessions/${state.sessionId}/input?name=${encodeURIComponent(file.name)}&preview=${previewParam}`);
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable) return;
       const percent = Math.round((event.loaded / event.total) * 100);
       els.uploadBar.style.width = `${percent}%`;
-      els.uploadPercent.textContent = percent < 100 ? `${percent}%` : "PREPARING BRAVE PREVIEW…";
+      if (percent < 100) {
+        els.uploadPercent.textContent = `${percent}%`;
+      } else {
+        els.uploadPercent.textContent = SKIP_PREVIEW_ON_UPLOAD ? "INSPECTING SOURCE…" : "PREPARING BROWSER PREVIEW…";
+      }
     };
     xhr.onerror = () => uploadFailed("The local upload was interrupted");
     xhr.onload = () => {
@@ -248,7 +415,9 @@ function upload(file) {
       if (xhr.status < 200 || xhr.status >= 300) return uploadFailed(body.error || "Could not inspect this video");
       state.probe = body.probe;
       state.reports = body.reports || {};
-      renderSource(body.originalName, body.probe, body.sourcePreview);
+      renderSource(body.originalName, body.probe, body.sourcePreview, {
+        previewReady: Boolean(body.sourcePreviewReady || body.sourcePreview)
+      });
     };
     xhr.send(file);
   })().catch((error) => uploadFailed(error.message));
@@ -266,6 +435,7 @@ function conversionPayload(sample) {
     delivery: $("input[name=delivery]:checked").value,
     aspect: state.aspect,
     fit: state.fit,
+    lookMode: state.lookMode,
     character: Number(els.character.value),
     grain: Number(els.grain.value),
     gainDb: Number(els.gainDb.value),
@@ -357,7 +527,14 @@ function seekComparison(seconds) {
 async function loadComparison(output) {
   pauseComparison();
   state.compareOffset = Number(output.sourceOffset || 0);
-  els.compareSource.src = `/api/sessions/${state.sessionId}/source-preview`;
+  if (!state.sourcePreviewReady) {
+    const ready = await loadBrowserPreview({ silent: true });
+    if (!ready) {
+      showToast("A/B review needs a browser source preview. Load it from the source panel, then reopen the comparison.");
+      return;
+    }
+  }
+  els.compareSource.src = `/api/sessions/${state.sessionId}/source-preview?t=${Date.now()}`;
   els.compareOutput.src = `/api/sessions/${state.sessionId}/review`;
   els.compareSource.load();
   els.compareOutput.load();
@@ -413,6 +590,10 @@ async function cancelConversion() {
 function bindEvents() {
   els.browseButton.addEventListener("click", (event) => { event.stopPropagation(); els.fileInput.click(); });
   els.replaceButton.addEventListener("click", () => els.fileInput.click());
+  els.loadPreviewButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void loadBrowserPreview();
+  });
   els.dropzone.addEventListener("click", (event) => {
     if (!state.probe && !event.target.closest("button")) els.fileInput.click();
   });
@@ -436,6 +617,11 @@ function bindEvents() {
   $$("#fitSegment button").forEach((button) => button.addEventListener("click", () => {
     state.fit = button.dataset.value;
     setSegment("fitSegment", state.fit);
+  }));
+  $$("#lookSegment button").forEach((button) => button.addEventListener("click", () => {
+    state.lookMode = button.dataset.value;
+    applyLookDefaults(state.lookMode);
+    renderLookModel();
   }));
   for (const [input, output] of [[els.character, els.characterOut], [els.grain, els.grainOut]]) {
     const update = () => {
@@ -489,6 +675,7 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
+  renderLookModel();
   try {
     const health = await request("/api/health");
     state.presets = health.presets;

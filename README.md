@@ -6,7 +6,7 @@ Everything runs on the local computer. There is no upload service and no runtime
 
 ## Browser preview and comparison
 
-Brave and other Chromium browsers do not reliably play iPhone `.mov` containers or HEVC video directly. Tape Forge therefore prepares a browser-safe MP4 viewing proxy after inspection. H.264 MOV sources are remuxed without changing their picture; other codecs are transcoded to H.264 when the installed FFmpeg can decode them. Encode-heavy proxies are limited to the first two minutes and are labeled as such in the source metadata. This proxy is only for the interface—the selected camera pipeline always uses the untouched original file.
+Brave and other Chromium browsers do not reliably play iPhone `.mov` containers or HEVC video directly. On those browsers, Tape Forge **skips** the browser-safe preview by default so upload → convert is not blocked by a proxy encode. Use **Load browser preview** when you want on-page playback or A/B review; A/B will also prepare the proxy on demand. Safari and other non-Chromium browsers still build the proxy after inspection. H.264 MOV sources are remuxed without changing their picture; other codecs are transcoded to H.264 when the installed FFmpeg can decode them. Encode-heavy proxies are limited to the first two minutes and are labeled as such in the source metadata. The proxy is only for the interface—the selected camera pipeline always uses the untouched original file.
 
 After a sample or complete conversion, the A/B Review window synchronizes the source proxy and a browser-safe copy of the result. Its draggable wipe compares framing, color, sensor texture, field treatment, and codec response on the same moment. Tape-native masters also receive a temporary review proxy without changing the downloaded master.
 
@@ -75,8 +75,10 @@ The most important setting is the source frame rate. A 30 fps **progressive** so
 - Camera-specific wide-end field-of-view matching from a 26 mm-equivalent iPhone source
 - NTSC DV 4:1:1, PAL DV 4:2:0, or HDV 4:2:0 chroma
 - Native DV intraframe or 25 Mb/s MPEG-2 long-GOP compression
-- Measurement-guided 3CCD-era color, edge-detail response, highlight handling, and gain-dependent electronic noise
-- Z1 sensor-resolution limiting before HDV encoding and SD widescreen sensor crop/rescale behavior
+- Three look models: **Studio** (measurement-guided), **V1 grade** (1.0 grade on the modern path), and **Pure V1** (full original 1.0 filter graph)
+- Measurement-guided 3CCD-era color, optical/OLPF envelope, detail circuit (gain-softened), soft video knee, and gain-dependent electronic noise with a mild fixed-pattern component
+- Chroma bandwidth limiting before DV 4:1:1 / 4:2:0 subsample so full-bandwidth working chroma does not alias
+- Z1 sensor-resolution limiting before HDV encoding, mild alias-ring detail, and SD widescreen sensor crop/rescale behavior
 - Explicit full/limited-range normalization and correct NTSC/PAL/HD color-matrix conversions
 - HDR/PQ/HLG tone mapping to period Rec.709 when HDR cannot be avoided
 - Clean/XLR, on-camera-mic approximation, or source-tone audio paths before the native 48 kHz recording codec

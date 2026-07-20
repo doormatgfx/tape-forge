@@ -12,6 +12,7 @@ import {
   buildShareArgs,
   buildSourcePreviewFilters,
   isHdrProbe,
+  normalizeLookMode,
   outputName,
   qualityReport
 } from "./lib/pipeline.mjs";
@@ -72,6 +73,7 @@ function sessionView(session) {
     originalName: session.originalName,
     uploaded: Boolean(session.inputPath),
     sourcePreview: session.sourcePreview || null,
+    sourcePreviewReady: Boolean(session.sourcePreviewPath),
     probe: session.probe,
     job: session.job ? {
       status: session.job.status,
@@ -87,6 +89,26 @@ function sessionView(session) {
       reviewAvailable: Boolean(session.reviewPath)
     } : null
   };
+}
+
+async function ensureSourcePreview(session) {
+  if (!session.inputPath || !session.probe) throw new Error("Upload a video first");
+  if (session.sourcePreviewPath && session.sourcePreview) {
+    return { sourcePreview: session.sourcePreview, reused: true };
+  }
+  if (session.previewBuilding) {
+    throw Object.assign(new Error("A browser preview is already being prepared"), { status: 409 });
+  }
+  session.previewBuilding = true;
+  try {
+    const previewPath = path.join(WORK, session.id, "source-preview.mp4");
+    const preview = await createSourcePreview(session.inputPath, previewPath, session.probe);
+    session.sourcePreviewPath = previewPath;
+    session.sourcePreview = preview;
+    return { sourcePreview: preview, reused: false };
+  } finally {
+    session.previewBuilding = false;
+  }
 }
 
 function emit(session, type, data) {
@@ -218,9 +240,11 @@ async function startConversion(session, request) {
   const preset = getPreset(request.presetId || "pd170-ntsc");
   const delivery = request.delivery === "master" ? "master" : request.delivery === "dvd" ? "dvd" : "share";
   const sample = Boolean(request.sample);
+  const lookMode = normalizeLookMode(request.lookMode);
   const options = {
     aspect: request.aspect === "16:9" ? "16:9" : "4:3",
     fit: request.fit === "letterbox" ? "letterbox" : "crop",
+    lookMode,
     character: Number(request.character ?? 100),
     grain: Number(request.grain ?? 50),
     gainDb: [0, 6, 12, 18].includes(Number(request.gainDb)) ? Number(request.gainDb) : 0,
@@ -397,19 +421,25 @@ const server = http.createServer(async (req, res) => {
         if (!length) return json(res, 411, { error: "The upload size is required" });
         if (length > MAX_UPLOAD) return json(res, 413, { error: "Video exceeds the 250 GB local upload limit" });
         const originalName = safeName(url.searchParams.get("name") || "iphone-clip.mov");
+        const wantPreview = !["0", "false", "no"].includes(String(url.searchParams.get("preview") || "1").toLowerCase());
         const inputPath = path.join(WORK, session.id, `source${path.extname(originalName).toLowerCase() || ".mov"}`);
         await pipeline(req, createWriteStream(inputPath, { flags: "w" }));
         try {
           const probe = await probeFile(inputPath);
-          const previewPath = path.join(WORK, session.id, "source-preview.mp4");
-          const preview = await createSourcePreview(inputPath, previewPath, probe);
           session.inputPath = inputPath;
           session.originalName = originalName;
           session.probe = probe;
-          session.sourcePreviewPath = previewPath;
-          session.sourcePreview = preview;
+          session.sourcePreviewPath = null;
+          session.sourcePreview = null;
           session.output = null;
           session.job = null;
+          session.reviewPath = null;
+          if (wantPreview) {
+            const previewPath = path.join(WORK, session.id, "source-preview.mp4");
+            const preview = await createSourcePreview(inputPath, previewPath, probe);
+            session.sourcePreviewPath = previewPath;
+            session.sourcePreview = preview;
+          }
           return json(res, 201, { ...sessionView(session), reports: Object.fromEntries(publicPresets().map((preset) => [preset.id, qualityReport(probe, preset.id)])) });
         } catch (error) {
           await unlink(inputPath).catch(() => {});
@@ -419,6 +449,15 @@ const server = http.createServer(async (req, res) => {
 
       if (action === "input" && req.method === "GET" && session.inputPath) {
         return await streamFile(req, res, session.inputPath);
+      }
+
+      if (action === "source-preview" && req.method === "POST") {
+        if (session.job?.status === "running") return json(res, 409, { error: "Wait for the current conversion to finish" });
+        const result = await ensureSourcePreview(session);
+        return json(res, result.reused ? 200 : 201, {
+          sourcePreview: result.sourcePreview,
+          sourcePreviewReady: true
+        });
       }
 
       if (action === "source-preview" && req.method === "GET" && session.sourcePreviewPath) {
